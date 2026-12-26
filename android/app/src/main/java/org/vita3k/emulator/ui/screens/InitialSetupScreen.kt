@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.*
@@ -17,7 +16,7 @@ import org.vita3k.emulator.data.FirmwareInstallState
 
 @Composable
 fun InitialSetupScreen(
-        firmwareInstallState: FirmwareInstallState,
+    firmwareInstallState: FirmwareInstallState,
     preferredLanguageIndex: Int = 0,
     dismissLabel: String = "Pular",
     onInstallFirmware: () -> Unit = {},
@@ -119,24 +118,11 @@ fun InitialSetupScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Firmware & Font Package",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                                                if (firmwareInstallState !is FirmwareInstallState.Idle) {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = "Instalado",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
+                    Text(
+                        text = "Firmware & Font Package",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
 
                     Button(
                         onClick = onDownloadMainFirmware,
