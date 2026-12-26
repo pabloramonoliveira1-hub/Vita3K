@@ -189,7 +189,6 @@ fun CetusHomeScreen(
                 modifier = Modifier.fillMaxSize()
             )
         }
-        )
 
         Row(
             modifier = Modifier
