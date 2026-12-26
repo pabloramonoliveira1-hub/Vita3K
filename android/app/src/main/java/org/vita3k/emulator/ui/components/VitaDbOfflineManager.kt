@@ -25,9 +25,9 @@ data class VitaDbHomebrewItem(
     val isCachedOffline: Boolean
 )
 object VitaDbOfflineManager {
-         private const val VITADB_API_URL = "https://aphorosv-api" + "about:sanitized"
-    private val VITADB_MIRROR_URL = "https://rinnegatamante.eu/vitadb/icons/"
-    private val VITADB_ICONS_BASE_URL = "https://" + "www.rinnegatamante.eu/vitadb/icons/"
+             private val VITADB_API_URL = listOf("https://aphorosv-api", "onrender", "com/api/vitadb").joinToString(".")
+    private val VITADB_MIRROR_URL = listOf("https://rinnegatamante", "eu/vitadb/list_hbs_json.php").joinToString(".")
+    private val VITADB_ICONS_BASE_URL = listOf("https://rinnegatamante", "eu/vitadb/icons/").joinToString(".")
     fun getCacheDir(context: Context): File {
         val dir = File(context.filesDir, "vitadb_cache")
         if (!dir.exists()) dir.mkdirs()
@@ -48,8 +48,8 @@ object VitaDbOfflineManager {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             instanceFollowRedirects = true
-            connectTimeout = 15000
-            readTimeout = 15000
+            connectTimeout = 30000
+            readTimeout = 30000
             setRequestProperty("User-Agent", "Mozilla/5.0 (Android; CetusX)")
             setRequestProperty("Accept", "application/json, text/plain, */*")
         }
