@@ -1,9 +1,15 @@
 package org.vita3k.emulator.ui.screens
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.webkit.URLUtil
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -16,8 +22,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
@@ -40,23 +48,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.vita3k.emulator.R
 import org.vita3k.emulator.data.AppInfo
 import org.vita3k.emulator.data.FirmwareInstallState
-import org.vita3k.emulator.data.UpdateCheckResult
-import org.vita3k.emulator.ui.viewmodel.AppAction
 import org.vita3k.emulator.data.SortOption
+import org.vita3k.emulator.data.UpdateCheckResult
 import org.vita3k.emulator.data.ViewMode
+import org.vita3k.emulator.ui.viewmodel.AppAction
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 
 data class CetusGameItem(
     val titleId: String,
     val title: String,
     val iconBitmap: ImageBitmap?
 )
-
 @Composable
 fun AppsListScreen(
     apps: List<AppInfo>,
@@ -148,6 +162,7 @@ private fun CetusHomeScreen(
     var customWallpaperUri by remember { mutableStateOf(CetusWallpaperManager.getWallpaperUri(context)) }
     var customBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var showVitaDbStore by remember { mutableStateOf(false) }
 
     LaunchedEffect(customWallpaperUri) {
         customBitmap = withContext(Dispatchers.IO) {
@@ -170,6 +185,13 @@ private fun CetusHomeScreen(
             CetusWallpaperManager.saveWallpaperUri(context, uri)
             customWallpaperUri = uri
         }
+    }
+
+    if (showVitaDbStore) {
+        VitaDbStoreScreen(
+            onClose = { showVitaDbStore = false }
+        )
+        return
     }
 
     Box(
@@ -206,7 +228,6 @@ private fun CetusHomeScreen(
                     )
                 )
         )
-
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -246,6 +267,7 @@ private fun CetusHomeScreen(
                     )
                 }
             }
+
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     onClick = onOpenChat,
@@ -309,7 +331,6 @@ private fun CetusHomeScreen(
                                 wallpaperPickerLauncher.launch(arrayOf("image/*"))
                             }
                         )
-
                         if (customWallpaperUri != null) {
                             DropdownMenuItem(
                                 text = { Text("Restaurar Tema Padrão", color = Color.LightGray) },
@@ -327,6 +348,27 @@ private fun CetusHomeScreen(
                                 }
                             )
                         }
+
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "VitaDB (VIP)",
+                                    color = Color(0xFFFFD700),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Download,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFFD700)
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                showVitaDbStore = true
+                            }
+                        )
 
                         HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
 
@@ -415,6 +457,181 @@ private fun CetusHomeScreen(
                 )
             }
         }
+    }
+}
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun VitaDbStoreScreen(
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val vitaDbUrl = remember {
+        listOf("https://www.rinnegatamante", "eu/vitadb/#/").joinToString(".")
+    }
+
+    var pageProgress by remember { mutableIntStateOf(0) }
+    var downloadingFileName by remember { mutableStateOf<String?>(null) }
+    var downloadProgress by remember { mutableFloatStateOf(0f) }
+
+    fun downloadAndInstallVpk(fileUrl: String, contentDisposition: String?, mimeType: String?) {
+        val rawName = URLUtil.guessFileName(fileUrl, contentDisposition, mimeType)
+        val fileName = if (rawName.endsWith(".vpk", ignoreCase = true) || rawName.endsWith(".zip", ignoreCase = true)) {
+            rawName
+        } else {
+            "$rawName.vpk"
+        }
+
+        downloadingFileName = fileName
+        downloadProgress = 0f
+
+        scope.launch(Dispatchers.IO) {
+            try {
+                val downloadDir = File(context.filesDir, "vitadb_downloads").apply { mkdirs() }
+                val outFile = File(downloadDir, fileName)
+
+                val conn = (URL(fileUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    instanceFollowRedirects = true
+                    connectTimeout = 20000
+                    readTimeout = 30000
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Android; CetusX/1.1.0)")
+                }
+
+                val totalBytes = conn.contentLength.toLong()
+                conn.inputStream.use { input ->
+                    FileOutputStream(outFile).use { output ->
+                        val buffer = ByteArray(8192)
+                        var downloaded = 0L
+                        var read: Int
+                        while (input.read(buffer).also { read = it } != -1) {
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            if (totalBytes > 0) {
+                                val prog = (downloaded.toFloat() / totalBytes).coerceIn(0f, 1f)
+                                withContext(Dispatchers.Main) { downloadProgress = prog }
+                            }
+                        }
+                        output.flush()
+                    }
+                }
+                conn.disconnect()
+
+                withContext(Dispatchers.Main) {
+                    downloadingFileName = null
+                    val uri = FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        outFile
+                    )
+                    val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/octet-stream")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(installIntent)
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    downloadingFileName = null
+                    Toast.makeText(
+                        context,
+                        "Erro ao baixar: ${e.message ?: "falha na rede"}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0D131B))
+            .statusBarsPadding()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF141C26))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Voltar",
+                        tint = Color.White
+                    )
+                }
+                Text(
+                    text = "VitaDB — Homebrews & Fan-Ports (VIP)",
+                    color = Color(0xFFFFD700),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Text(
+                text = "Toque no jogo para baixar e instalar",
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 12.sp,
+                modifier = Modifier.padding(end = 12.dp)
+            )
+        }
+
+        if (pageProgress in 1..99) {
+            LinearProgressIndicator(
+                progress = { pageProgress / 100f },
+                modifier = Modifier.fillMaxWidth(),
+                color = Color(0xFFFFD700)
+            )
+        }
+
+        if (downloadingFileName != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF1E293B))
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = "Baixando $downloadingFileName (${(downloadProgress * 100).toInt()}%)...",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = { downloadProgress },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color(0xFF4FC3F7)
+                )
+            }
+        }
+
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.loadWithOverviewMode = true
+                    settings.useWideViewPort = true
+                    webViewClient = WebViewClient()
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                            pageProgress = newProgress
+                        }
+                    }
+                    setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+                        downloadAndInstallVpk(url, contentDisposition, mimeType)
+                    }
+                    loadUrl(vitaDbUrl)
+                }
+            }
+        )
     }
 }
 @Composable
