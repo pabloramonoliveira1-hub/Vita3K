@@ -56,6 +56,7 @@ data class CetusGameItem(
     val title: String,
     val iconBitmap: ImageBitmap?
 )
+
 @Composable
 fun AppsListScreen(
     apps: List<AppInfo>,
@@ -99,7 +100,7 @@ fun AppsListScreen(
     onOpenCustomConfig: (AppInfo) -> Unit,
     onCreateAppShortcut: (AppInfo) -> Unit
 ) {
-        val cetusGames = remember(apps) {
+    val cetusGames = remember(apps) {
         apps.map { app ->
             CetusGameItem(
                 titleId = app.titleId,
@@ -121,6 +122,7 @@ fun AppsListScreen(
         onLaunchGame = { item ->
             apps.firstOrNull { it.titleId == item.titleId }?.let { onAppSelected(it) }
         },
+        onInstallGame = onInstallClick,
         onOpenPerformanceMenu = onOpenSettings,
         onOpenChat = onOpenUserManagement,
         onOpenSettings = onOpenSettings,
@@ -129,12 +131,12 @@ fun AppsListScreen(
         onOpenAbout = onOpenWelcomeScreen
     )
 }
-
 @Composable
-fun CetusHomeScreen(
+private fun CetusHomeScreen(
     games: List<CetusGameItem>,
     performanceModeLabel: String,
     onLaunchGame: (CetusGameItem) -> Unit,
+    onInstallGame: () -> Unit,
     onOpenPerformanceMenu: () -> Unit,
     onOpenChat: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -169,12 +171,13 @@ fun CetusHomeScreen(
             customWallpaperUri = uri
         }
     }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0D1318))
+            .background(Color(0xFF0D131B))
     ) {
-                        if (customBitmap != null) {
+        if (customBitmap != null) {
             Image(
                 bitmap = customBitmap!!,
                 contentDescription = "Tema de fundo",
@@ -189,6 +192,20 @@ fun CetusHomeScreen(
                 modifier = Modifier.fillMaxSize()
             )
         }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Black.copy(alpha = 0.45f),
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.65f)
+                        )
+                    )
+                )
+        )
 
         Row(
             modifier = Modifier
@@ -217,7 +234,7 @@ fun CetusHomeScreen(
                 Surface(
                     onClick = onOpenPerformanceMenu,
                     shape = CircleShape,
-                    color = Color(0xFF1E2933).copy(alpha = 0.72f),
+                    color = Color(0xFF1E293B).copy(alpha = 0.72f),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
                 ) {
                     Text(
@@ -233,7 +250,7 @@ fun CetusHomeScreen(
                 Surface(
                     onClick = onOpenChat,
                     shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFF1E2933).copy(alpha = 0.72f),
+                    color = Color(0xFF1E293B).copy(alpha = 0.72f),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
                 ) {
                     Row(
@@ -314,6 +331,27 @@ fun CetusHomeScreen(
                         HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
 
                         DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Adicionar Jogo",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = null,
+                                    tint = Color(0xFF4FC3F7)
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onInstallGame()
+                            }
+                        )
+
+                        DropdownMenuItem(
                             text = { Text("Configurações", color = Color.White) },
                             leadingIcon = {
                                 Icon(Icons.Default.Settings, contentDescription = null, tint = Color.White)
@@ -360,6 +398,7 @@ fun CetusHomeScreen(
                 }
             }
         }
+
         LazyRow(
             modifier = Modifier
                 .fillMaxWidth()
@@ -378,7 +417,6 @@ fun CetusHomeScreen(
         }
     }
 }
-
 @Composable
 private fun CetusGameCard(
     game: CetusGameItem,
@@ -435,6 +473,7 @@ private fun CetusGameCard(
         }
     }
 }
+
 object CetusWallpaperManager {
     private const val PREFS_NAME = "cetusx_wallpaper_prefs"
     private const val KEY_WALLPAPER_URI = "custom_wallpaper_uri"
@@ -464,6 +503,7 @@ object CetusWallpaperManager {
         return uriString?.let { Uri.parse(it) }
     }
 }
+
 @Composable
 fun AppIcon(
     app: AppInfo,
@@ -479,6 +519,7 @@ fun AppIcon(
             }
         }
     }
+
     Box(
         modifier = modifier
             .size(size.dp)
