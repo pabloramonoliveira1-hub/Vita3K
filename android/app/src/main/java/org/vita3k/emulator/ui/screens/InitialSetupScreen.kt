@@ -1,509 +1,801 @@
 package org.vita3k.emulator.ui.screens
 
-import android.view.Gravity
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.webkit.URLUtil
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.FileProvider
+import androidx.core.content.edit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.vita3k.emulator.R
+import org.vita3k.emulator.data.AppInfo
 import org.vita3k.emulator.data.FirmwareInstallState
-import org.vita3k.emulator.data.FirmwareLinks
-import org.vita3k.emulator.ui.components.HtmlText
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.lifecycle.viewmodel.compose.viewModel
-import org.vita3k.emulator.ui.viewmodel.InstallViewModel
+import org.vita3k.emulator.data.SortOption
+import org.vita3k.emulator.data.UpdateCheckResult
+import org.vita3k.emulator.data.ViewMode
+import org.vita3k.emulator.ui.viewmodel.AppAction
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 
-private const val INITIAL_SETUP_INFO_HTML =
-    """<div align="center"><b>Controles e Recursos do cetusX:</b><br><br>• <b>Touch na Tela:</b> L2/R2 TriggerTilt + toque direto livre.<br>• <b>Controle Físico (Gamepad):</b> L2/R2 TriggerTilt + <b>Modo Murfy</b> (Rayman Legends): aperte <b>Y</b> para ativar, mova livremente com <b>L3</b>, toque rápido em <b>B</b> para bater/estourar bolhas e segure <b>B</b> para cócegas, cortar cordas e arrastar.</div>"""
-
-private val setupPanelColor = Color(0xFF222427)
-private val setupCardColor = Color(0xFF2B2E33)
-private val setupTextColor = Color(0xFFF8F9FA)
+data class CetusGameItem(
+    val titleId: String,
+    val title: String,
+    val iconBitmap: ImageBitmap?
+)
 
 @Composable
-fun InitialSetupScreen(
+fun AppsListScreen(
+    apps: List<AppInfo>,
+    initialized: Boolean,
+    loading: Boolean,
+    appVersion: String,
+    searchQuery: String,
+    sortOption: SortOption,
+    viewMode: ViewMode,
+    updateCheckInProgress: Boolean,
+    updateCheckResult: UpdateCheckResult?,
     firmwareInstallState: FirmwareInstallState,
-    preferredLanguageIndex: Int,
-    onInstallFirmware: () -> Unit,
-    dismissLabel: String,
-    onSkip: () -> Unit,
-    onFinish: () -> Unit
+    actionInProgress: Boolean,
+    actionResultMessage: String?,
+    selectionMode: Boolean,
+    selectedAppIds: Set<String>,
+    resolveAvailableActions: (AppInfo) -> Set<AppAction>,
+    onAppSelected: (AppInfo) -> Unit,
+    onRunAppAction: (AppInfo, AppAction) -> Unit,
+    onPrepareAppActions: (AppInfo) -> Unit,
+    onShowAppInfo: (AppInfo) -> Unit,
+    onToggleAppSelection: (AppInfo) -> Unit,
+    onSetSelectionMode: (Boolean) -> Unit,
+    onSelectAllVisible: () -> Unit,
+    onRunBatchDeleteSelected: () -> Unit,
+    onDismissActionResult: () -> Unit,
+    onSearchChanged: (String) -> Unit,
+    onSortChanged: (SortOption) -> Unit,
+    onViewModeToggle: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onDismissUpdateCheckResult: () -> Unit,
+    onRefresh: () -> Unit,
+    onInstallClick: () -> Unit,
+    onDownloadMainFirmware: () -> Unit,
+    onDownloadFontPackage: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenVip: () -> Unit,
+    onOpenTrophyManager: () -> Unit,
+    onOpenUserManagement: () -> Unit,
+    onOpenWelcomeScreen: () -> Unit,
+    onOpenCustomConfig: (AppInfo) -> Unit,
+    onCreateAppShortcut: (AppInfo) -> Unit
 ) {
-    val systemBars = WindowInsets.systemBars.asPaddingValues()
-    var page by rememberSaveable { mutableIntStateOf(0) }
-    var firmwareLocaleIndex by rememberSaveable {
-        mutableIntStateOf(FirmwareLinks.coerceLocaleIndex(preferredLanguageIndex))
+    val cetusGames = remember(apps) {
+        apps.map { app ->
+            CetusGameItem(
+                titleId = app.titleId,
+                title = app.title,
+                iconBitmap = app.iconPath?.let { path ->
+                    try {
+                        BitmapFactory.decodeFile(path)?.asImageBitmap()
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            )
+        }
+    }
+
+    CetusHomeScreen(
+        games = cetusGames,
+        performanceModeLabel = "Desempenho Máximo",
+        onLaunchGame = { item ->
+            apps.firstOrNull { it.titleId == item.titleId }?.let { onAppSelected(it) }
+        },
+        onInstallGame = onInstallClick,
+        onOpenPerformanceMenu = onOpenSettings,
+        onOpenChat = onOpenUserManagement,
+        onOpenSettings = onOpenSettings,
+        onOpenVip = onOpenVip,
+        onOpenProfile = onOpenUserManagement,
+        onOpenAbout = onOpenWelcomeScreen
+    )
+}
+@Composable
+private fun CetusHomeScreen(
+    games: List<CetusGameItem>,
+    performanceModeLabel: String,
+    onLaunchGame: (CetusGameItem) -> Unit,
+    onInstallGame: () -> Unit,
+    onOpenPerformanceMenu: () -> Unit,
+    onOpenChat: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenVip: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenAbout: () -> Unit
+) {
+    val context = LocalContext.current
+    val vipPrefs = remember { context.getSharedPreferences("aphoros_vip", Context.MODE_PRIVATE) }
+    var isVipOrDev by remember {
+        mutableStateOf(
+            vipPrefs.getBoolean("is_vip", false) ||
+                vipPrefs.getBoolean("is_supporter", false) ||
+                vipPrefs.getBoolean("is_dev_mode", false)
+        )
+    }
+
+    var customWallpaperUri by remember { mutableStateOf(CetusWallpaperManager.getWallpaperUri(context)) }
+    var customBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    var showVitaDbStore by remember { mutableStateOf(false) }
+
+    LaunchedEffect(customWallpaperUri) {
+        customBitmap = withContext(Dispatchers.IO) {
+            customWallpaperUri?.let { uri ->
+                try {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }
+    }
+
+    val wallpaperPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            CetusWallpaperManager.saveWallpaperUri(context, uri)
+            customWallpaperUri = uri
+        }
+    }
+
+    if (showVitaDbStore) {
+        VitaDbStoreScreen(
+            onClose = { showVitaDbStore = false }
+        )
+        return
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                        MaterialTheme.colorScheme.background,
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f)
-                    )
-                )
-            )
+            .background(Color(0xFF0D131B))
     ) {
-        BackgroundOrb(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 24.dp, top = 88.dp),
-            size = 180.dp,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.09f)
-        )
-        BackgroundOrb(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 8.dp, bottom = 72.dp),
-            size = 220.dp,
-            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.08f)
-        )
+        if (customBitmap != null) {
+            Image(
+                bitmap = customBitmap!!,
+                contentDescription = "Tema de fundo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else if (customWallpaperUri == null) {
+            Image(
+                painter = painterResource(id = R.drawable.theme_vip_kraken),
+                contentDescription = "Fundo padrão CetusX",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
 
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(
-                    start = 20.dp,
-                    end = 20.dp,
-                    top = systemBars.calculateTopPadding() + 8.dp,
-                    bottom = systemBars.calculateBottomPadding() + 20.dp
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Black.copy(alpha = 0.45f),
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.65f)
+                        )
+                    )
                 )
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 14.dp)
+                .align(Alignment.TopCenter),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (page > 0) {
-                    TextButton(onClick = { page-- }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.initial_setup_back))
-                    }
-                } else {
-                    Spacer(modifier = Modifier.width(96.dp))
-                }
-                Spacer(modifier = Modifier.weight(1f))
-                TextButton(onClick = onSkip) {
-                    Text(dismissLabel)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Star,
+                    contentDescription = "CetusX",
+                    tint = Color.White,
+                    modifier = Modifier.size(30.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "CetusX",
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Surface(
+                    onClick = onOpenPerformanceMenu,
+                    shape = CircleShape,
+                    color = Color(0xFF1E293B).copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
+                ) {
+                    Text(
+                        text = performanceModeLabel,
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
                 }
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    onClick = onOpenChat,
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFF1E293B).copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ChatBubbleOutline,
+                            contentDescription = "Chat",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Chat",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
 
-            Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                shape = RoundedCornerShape(32.dp),
-                color = setupPanelColor,
-                contentColor = setupTextColor,
-                tonalElevation = 6.dp,
-                border = BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                )
-            ) {
-                Crossfade(
-                    targetState = page,
-                    animationSpec = tween(durationMillis = 220),
-                    label = "initial-setup-page"
-                ) { currentPage ->
-                    when (currentPage) {
-                        0 -> WelcomePage()
-                        else -> FirmwareSetupPage(
-                            firmwareInstallState = firmwareInstallState,
-                            firmwareLocaleIndex = firmwareLocaleIndex,
-                            onFirmwareLocaleSelected = { firmwareLocaleIndex = it },
-                            onInstallFirmware = onInstallFirmware
+                Box {
+                    IconButton(onClick = {
+                        isVipOrDev = vipPrefs.getBoolean("is_vip", false) ||
+                            vipPrefs.getBoolean("is_supporter", false) ||
+                            vipPrefs.getBoolean("is_dev_mode", false)
+                        menuExpanded = true
+                    }) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "Mais opções",
+                            tint = Color.White
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        modifier = Modifier.background(Color(0xFF1A222B))
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Adicionar Tema",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = null,
+                                    tint = Color(0xFF4FC3F7)
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                wallpaperPickerLauncher.launch(arrayOf("image/*"))
+                            }
+                        )
+
+                        if (customWallpaperUri != null) {
+                            DropdownMenuItem(
+                                text = { Text("Restaurar Tema Padrão", color = Color.LightGray) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = null,
+                                        tint = Color.LightGray
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    CetusWallpaperManager.saveWallpaperUri(context, null)
+                                    customWallpaperUri = null
+                                }
+                            )
+                        }
+
+                        if (isVipOrDev) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "VitaDB (VIP)",
+                                        color = Color(0xFFFFD700),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Download,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFFD700)
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    showVitaDbStore = true
+                                }
+                            )
+                        }
+
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Adicionar Jogo",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = null,
+                                    tint = Color(0xFF4FC3F7)
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onInstallGame()
+                            }
+                        )
+
+                        DropdownMenuItem(
+                            text = { Text("Configurações", color = Color.White) },
+                            leadingIcon = {
+                                Icon(Icons.Default.Settings, contentDescription = null, tint = Color.White)
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onOpenSettings()
+                            }
+                        )
+
+                        DropdownMenuItem(
+                            text = { Text("VIP", color = Color(0xFFFFD700)) },
+                            leadingIcon = {
+                                Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFFD700))
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onOpenVip()
+                            }
+                        )
+
+                        DropdownMenuItem(
+                            text = { Text("Perfil de Usuário", color = Color.White) },
+                            leadingIcon = {
+                                Icon(Icons.Default.Person, contentDescription = null, tint = Color.White)
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onOpenProfile()
+                            }
+                        )
+
+                        DropdownMenuItem(
+                            text = { Text("Sobre o App", color = Color.White) },
+                            leadingIcon = {
+                                Icon(Icons.Default.Info, contentDescription = null, tint = Color.White)
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onOpenAbout()
+                            }
                         )
                     }
                 }
             }
+        }
 
-            Spacer(modifier = Modifier.height(18.dp))
-
-            SetupPageIndicator(
-                currentPage = page,
-                totalPages = 2,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Spacer(modifier = Modifier.width(1.dp))
-                if (page == 0) {
-                    Button(onClick = { page = 1 }) {
-                        Text(stringResource(R.string.initial_setup_next))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
-                    }
-                } else {
-                    Button(onClick = onFinish) {
-                        Text(stringResource(R.string.initial_setup_open_library))
-                    }
-                }
+        LazyRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 22.dp),
+            contentPadding = PaddingValues(horizontal = 36.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally)        ) {
+            items(games, key = { it.titleId }) { game ->
+                CetusGameCard(
+                    game = game,
+                    onClick = { onLaunchGame(game) }
+                )
             }
         }
     }
 }
-
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun BackgroundOrb(
-    modifier: Modifier = Modifier,
-    size: androidx.compose.ui.unit.Dp,
-    color: Color
+private fun VitaDbStoreScreen(
+    onClose: () -> Unit
 ) {
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(color)
-    )
-}
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val vitaDbUrl = remember {
+        listOf("https://www.rinnegatamante", "eu/vitadb/#/").joinToString(".")
+    }
 
-@Composable
-private fun WelcomePage() {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 28.dp, vertical = 32.dp)
-                .heightIn(min = maxHeight - 64.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Image(
-                painter = painterResource(id = R.mipmap.ic_launcher),
-                contentDescription = stringResource(R.string.apps_list_app_title),
-                modifier = Modifier
-                    .size(112.dp)
-                    .alpha(0.96f)
-            )
+    var pageProgress by remember { mutableIntStateOf(0) }
+    var downloadingFileName by remember { mutableStateOf<String?>(null) }
+    var downloadProgress by remember { mutableFloatStateOf(0f) }
 
-            Spacer(modifier = Modifier.height(20.dp))
+    fun downloadAndInstallVpk(fileUrl: String, contentDisposition: String?, mimeType: String?) {
+        val rawName = URLUtil.guessFileName(fileUrl, contentDisposition, mimeType)
+        val fileName = if (rawName.endsWith(".vpk", ignoreCase = true) || rawName.endsWith(".zip", ignoreCase = true)) {
+            rawName
+        } else {
+            "$rawName.vpk"
+        }
 
-                        Text(
-                text = "Bem-vindo ao cetusX",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = setupTextColor,
-                textAlign = TextAlign.Center
-            )
+        downloadingFileName = fileName
+        downloadProgress = 0f
 
-            Spacer(modifier = Modifier.height(10.dp))
+        scope.launch(Dispatchers.IO) {
+            try {
+                val downloadDir = File(context.filesDir, "vitadb_downloads").apply { mkdirs() }
+                val outFile = File(downloadDir, fileName)
 
-            Text(
-                text = "Emulador otimizado de PS Vita para Android com foco em alto desempenho na gameplay, baixo consumo de RAM e controle de temperatura.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = setupTextColor,
-                textAlign = TextAlign.Center
-            )
+                val conn = (URL(fileUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    instanceFollowRedirects = true
+                    connectTimeout = 20000
+                    readTimeout = 30000
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Android; CetusX/1.1.0)")
+                }
 
-            Spacer(modifier = Modifier.height(18.dp))
-            
-            HtmlText(
-                html = INITIAL_SETUP_INFO_HTML,
-                modifier = Modifier.fillMaxWidth(),
-                textStyle = MaterialTheme.typography.bodyLarge,
-                textColor = setupTextColor,
-                gravity = Gravity.CENTER
-            )
+                val totalBytes = conn.contentLength.toLong()
+                conn.inputStream.use { input ->
+                    FileOutputStream(outFile).use { output ->
+                        val buffer = ByteArray(8192)
+                        var downloaded = 0L
+                        var read: Int
+                        while (input.read(buffer).also { read = it } != -1) {
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            if (totalBytes > 0) {
+                                val prog = (downloaded.toFloat() / totalBytes).coerceIn(0f, 1f)
+                                withContext(Dispatchers.Main) { downloadProgress = prog }
+                            }
+                        }
+                        output.flush()
+                    }
+                }
+                conn.disconnect()
 
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Text(
-                            text = "O cetusX não apoia a pirataria. Você deve fazer o dump dos seus próprios jogos.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center
-            )
+                withContext(Dispatchers.Main) {
+                    downloadingFileName = null
+                    val uri = FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        outFile
+                    )
+                    val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/octet-stream")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(installIntent)
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    downloadingFileName = null
+                    Toast.makeText(
+                        context,
+                        "Erro ao baixar: ${e.message ?: "falha na rede"}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
         }
     }
-}
 
-@Composable
-private fun FirmwareSetupPage(
-    firmwareInstallState: FirmwareInstallState,
-    firmwareLocaleIndex: Int,
-    onFirmwareLocaleSelected: (Int) -> Unit,
-    onInstallFirmware: () -> Unit,
-    installViewModel: InstallViewModel = viewModel()
-) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Text(
-            text = "Instalar Firmware e Fontes",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = setupTextColor
-        )
-
-        Text(
-            text = "Toque nos botões abaixo para baixar e instalar automaticamente os dois arquivos necessários:",
-            style = MaterialTheme.typography.bodyLarge,
-            color = setupTextColor
-        )
-
-        if (installViewModel.installing) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = installViewModel.statusMessage,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = setupTextColor
-                )
-                LinearProgressIndicator(
-                    progress = { installViewModel.progress / 100f },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-
-        FirmwareCard(
-            title = "1. Firmware Principal (PSVUPDAT.PUP)",
-            installed = firmwareInstallState.components.main
-        ) {
-            if (!firmwareInstallState.components.main) {
-                Button(
-                    onClick = { installViewModel.downloadAndInstallMainFirmware() },
-                    enabled = !installViewModel.installing,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Baixar e Instalar Automático")
-                }
-            }
-        }
-
-        FirmwareCard(
-            title = "2. Pacote de Fontes (PSP2UPDAT.PUP)",
-            installed = firmwareInstallState.components.fontPackage
-        ) {
-            if (!firmwareInstallState.components.fontPackage) {
-                Button(
-                    onClick = { installViewModel.downloadAndInstallFontPackage() },
-                    enabled = !installViewModel.installing,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Baixar e Instalar Automático")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FirmwareLanguagePicker(
-    selectedIndex: Int,
-    onSelected: (Int) -> Unit
-) {
-    var expanded by remember { mutableStateOf(false) }
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = stringResource(R.string.initial_setup_select_firmware_language),
-            style = MaterialTheme.typography.labelLarge,
-            color = setupTextColor
-        )
-        Box {
-            OutlinedButton(onClick = { expanded = true }) {
-                Text(stringResource(FirmwareLinks.locales[FirmwareLinks.coerceLocaleIndex(selectedIndex)].nameResId))
-            }
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false }
-            ) {
-                FirmwareLinks.locales.forEachIndexed { index, locale ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(locale.nameResId)) },
-                        onClick = {
-                            onSelected(index)
-                            expanded = false
-                        }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FirmwareCard(
-    title: String,
-    installed: Boolean,
-    missingStatusText: String? = null,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val resolvedMissingStatusText = missingStatusText ?: stringResource(R.string.initial_setup_status_missing)
-
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = setupCardColor,
-        contentColor = setupTextColor,
-        border = BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = setupTextColor,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                StatusBadge(
-                    installed = installed,
-                    missingStatusText = resolvedMissingStatusText
-                )
-            }
-            content()
-        }
-    }
-}
-
-@Composable
-private fun StatusBadge(installed: Boolean, missingStatusText: String) {
-    val color = if (installed) Color(0xFF1B8A5A) else MaterialTheme.colorScheme.tertiary
-
-    Surface(
-        shape = CircleShape,
-        color = color.copy(alpha = 0.13f)
+            .background(Color(0xFF0D131B))
+            .statusBarsPadding()
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF141C26))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Voltar",
+                        tint = Color.White
+                    )
+                }
+                Text(
+                    text = "VitaDB — Homebrews & Fan-Ports (VIP)",
+                    color = Color(0xFFFFD700),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Text(
+                text = "Toque no jogo para baixar e instalar",
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 12.sp,
+                modifier = Modifier.padding(end = 12.dp)
+            )
+        }
+
+        if (pageProgress in 1..99) {
+            LinearProgressIndicator(
+                progress = { pageProgress / 100f },
+                modifier = Modifier.fillMaxWidth(),
+                color = Color(0xFFFFD700)
+            )
+        }
+
+        if (downloadingFileName != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF1E293B))
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = "Baixando $downloadingFileName (${(downloadProgress * 100).toInt()}%)...",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = { downloadProgress },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color(0xFF4FC3F7)
+                )
+            }
+        }
+
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.loadWithOverviewMode = true
+                    settings.useWideViewPort = true
+                    webViewClient = WebViewClient()
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                            pageProgress = newProgress
+                        }
+                    }
+                    setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+                        downloadAndInstallVpk(url, contentDisposition, mimeType)
+                    }
+                    loadUrl(vitaDbUrl)
+                }
+            }
+        )
+    }
+}
+@Composable
+private fun CetusGameCard(
+    game: CetusGameItem,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .width(156.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xFF182026).copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            horizontalAlignment = Alignment.Start
         ) {
             Box(
                 modifier = Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(color)
-            )
-            Text(
-                text = if (installed) {
-                    stringResource(R.string.initial_setup_status_installed)
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF0E1419)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (game.iconBitmap != null) {
+                    Image(
+                        bitmap = game.iconBitmap,
+                        contentDescription = game.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 } else {
-                    missingStatusText
-                },
-                style = MaterialTheme.typography.labelLarge,
-                color = color,
-                fontWeight = FontWeight.SemiBold
+                    Text(
+                        text = game.title.take(2).uppercase(),
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = game.title,
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+object CetusWallpaperManager {
+    private const val PREFS_NAME = "cetusx_wallpaper_prefs"
+    private const val KEY_WALLPAPER_URI = "custom_wallpaper_uri"
+
+    fun saveWallpaperUri(context: Context, uri: Uri?) {
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: SecurityException) {
+            }
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            if (uri != null) {
+                putString(KEY_WALLPAPER_URI, uri.toString())
+            } else {
+                remove(KEY_WALLPAPER_URI)
+            }
+        }
+    }
+
+    fun getWallpaperUri(context: Context): Uri? {
+        val uriString = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_WALLPAPER_URI, null)
+        return uriString?.let { Uri.parse(it) }
+    }
+}
+
+@Composable
+fun AppIcon(
+    app: AppInfo,
+    modifier: Modifier = Modifier,
+    size: Int = 56
+) {
+    val bitmap = remember(app.iconPath) {
+        app.iconPath?.let { path ->
+            try {
+                BitmapFactory.decodeFile(path)?.asImageBitmap()
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .size(size.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF0E1419)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = app.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(
+                text = app.title.take(2).uppercase(),
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
             )
         }
     }
 }
 
 @Composable
-private fun SetupPageIndicator(
-    currentPage: Int,
-    totalPages: Int,
+fun CompatBadge(
+    app: AppInfo,
     modifier: Modifier = Modifier
 ) {
-    Row(
+    Surface(
         modifier = modifier,
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+        shape = CircleShape,
+        color = Color(0xFF4CAF50).copy(alpha = 0.2f),
+        border = BorderStroke(1.dp, Color(0xFF4CAF50).copy(alpha = 0.6f))
     ) {
-        repeat(totalPages) { page ->
-            val width by animateDpAsState(
-                targetValue = if (page == currentPage) 22.dp else 8.dp,
-                animationSpec = tween(durationMillis = 220),
-                label = "initial-setup-indicator"
-            )
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 4.dp)
-                    .height(8.dp)
-                    .width(width)
-                    .clip(CircleShape)
-                    .background(
-                        if (page == currentPage) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
-                    )
-            )
-        }
+        Text(
+            text = "PS Vita",
+            color = Color(0xFF4CAF50),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+        )
     }
 }
