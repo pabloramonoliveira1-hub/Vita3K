@@ -17,20 +17,26 @@ import org.vita3k.emulator.data.FirmwareInstallState
 
 @Composable
 fun InitialSetupScreen(
-    firmwareInstallState: FirmwareInstallState,
-    onInstallFirmware: () -> Unit,
-    onDownloadMainFirmware: () -> Unit,
-    onDownloadFontPackage: () -> Unit,
-    onCompleteSetup: () -> Unit
+    firmwareInstallState: FirmwareInstallState = FirmwareInstallState(),
+    preferredLanguageIndex: Int = 0,
+    dismissLabel: String = "Pular",
+    onInstallFirmware: () -> Unit = {},
+    onDownloadMainFirmware: () -> Unit = {},
+    onDownloadFontPackage: () -> Unit = {},
+    onSelectLanguage: (Int) -> Unit = {},
+    onSkip: () -> Unit = {},
+    onFinish: () -> Unit = {}
 ) {
-    var selectedLanguage by remember { mutableStateOf("Português (Brasil)") }
-    var languageMenuExpanded by remember { mutableStateOf(false) }
     val languages = listOf(
         "Português (Brasil)",
         "English (United States)",
         "Español (España)",
         "日本語"
     )
+    var selectedIndex by remember(preferredLanguageIndex) {
+        mutableIntStateOf(preferredLanguageIndex.coerceIn(0, languages.lastIndex))
+    }
+    var languageMenuExpanded by remember { mutableStateOf(false) }
 
     Scaffold { padding ->
         Column(
@@ -41,11 +47,20 @@ fun InitialSetupScreen(
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            Text(
-                text = "Configuração Inicial do CetusX",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Configuração Inicial do CetusX",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                TextButton(onClick = onSkip) {
+                    Text(dismissLabel)
+                }
+            }
 
             Text(
                 text = "Selecione o idioma do sistema e instale o firmware oficial do PS Vita para começar a jogar.",
@@ -75,19 +90,20 @@ fun InitialSetupScreen(
                             onClick = { languageMenuExpanded = true },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(selectedLanguage)
+                            Text(languages[selectedIndex])
                         }
 
                         DropdownMenu(
                             expanded = languageMenuExpanded,
                             onDismissRequest = { languageMenuExpanded = false }
                         ) {
-                            languages.forEach { lang ->
+                            languages.forEachIndexed { idx, lang ->
                                 DropdownMenuItem(
                                     text = { Text(lang) },
                                     onClick = {
-                                        selectedLanguage = lang
+                                        selectedIndex = idx
                                         languageMenuExpanded = false
+                                        onSelectLanguage(idx)
                                     }
                                 )
                             }
@@ -113,7 +129,7 @@ fun InitialSetupScreen(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
-                        if (firmwareInstallState.firmwareInstalled) {
+                        if (firmwareInstallState.mainFirmwareInstalled || firmwareInstallState.fontPackageInstalled) {
                             Icon(
                                 imageVector = Icons.Default.CheckCircle,
                                 contentDescription = "Instalado",
@@ -152,7 +168,7 @@ fun InitialSetupScreen(
             Spacer(modifier = Modifier.weight(1f))
 
             Button(
-                onClick = onCompleteSetup,
+                onClick = onFinish,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
