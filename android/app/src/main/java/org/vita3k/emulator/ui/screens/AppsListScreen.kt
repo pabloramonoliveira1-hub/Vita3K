@@ -174,7 +174,7 @@ fun CetusHomeScreen(
             .fillMaxSize()
             .background(Color(0xFF0D1318))
     ) {
-                if (customBitmap != null) {
+                        if (customBitmap != null) {
             Image(
                 bitmap = customBitmap!!,
                 contentDescription = "Tema de fundo",
@@ -189,8 +189,6 @@ fun CetusHomeScreen(
                 modifier = Modifier.fillMaxSize()
             )
         }
-
-                )
         )
 
         Row(
