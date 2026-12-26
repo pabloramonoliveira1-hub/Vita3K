@@ -25,7 +25,7 @@ data class VitaDbHomebrewItem(
     val isCachedOffline: Boolean
 )
 object VitaDbOfflineManager {
-         private val VITADB_API_URL = "https://rinnegatamante.eu/vitadb/list_hbs_json.php"
+         private const val VITADB_API_URL = "https://aphorosv-api" + "about:sanitized"
     private val VITADB_MIRROR_URL = "https://rinnegatamante.eu/vitadb/icons/"
     private val VITADB_ICONS_BASE_URL = "https://" + "www.rinnegatamante.eu/vitadb/icons/"
     fun getCacheDir(context: Context): File {
