@@ -17,7 +17,7 @@ import org.vita3k.emulator.data.FirmwareInstallState
 
 @Composable
 fun InitialSetupScreen(
-    firmwareInstallState: FirmwareInstallState = FirmwareInstallState(),
+        firmwareInstallState: FirmwareInstallState,
     preferredLanguageIndex: Int = 0,
     dismissLabel: String = "Pular",
     onInstallFirmware: () -> Unit = {},
@@ -129,7 +129,7 @@ fun InitialSetupScreen(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
-                        if (firmwareInstallState.mainFirmwareInstalled || firmwareInstallState.fontPackageInstalled) {
+                                                if (firmwareInstallState !is FirmwareInstallState.Idle) {
                             Icon(
                                 imageVector = Icons.Default.CheckCircle,
                                 contentDescription = "Instalado",
